@@ -14,6 +14,7 @@ body{font-family:sans-serif;background:#f5f5f5;height:100vh;display:flex;flex-di
 #controls button{padding:4px 12px;background:#0094d8;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:13px}
 #controls button:disabled{background:#ccc;cursor:default}
 #controls .reset-btn{background:#999}
+#controls .feedback-btn{padding:4px 12px;background:#007b61;color:#fff;border-radius:4px;font-size:13px;text-decoration:none;white-space:nowrap}
 
 #status{font-size:12px;color:#666;margin-left:auto;white-space:nowrap}
 #lang-select{padding:4px 8px;border:1px solid #ccc;border-radius:4px;font-size:13px;background:#fff}
@@ -59,6 +60,7 @@ body{overflow:hidden}
     <select id="sel-to"><option value="">到达站</option></select>
     <button id="btn-go" disabled>导航</button>
     <button id="btn-reset" class="reset-btn">重置</button>
+    <a id="btn-feedback" class="feedback-btn" href="https://github.com/joeyep114514/leavesmaorwymap/issues" target="_blank" rel="noopener noreferrer">反馈新线路</a>
   </div>
   <div id="status">点击站点或下拉选择</div>
   <select id="lang-select">
@@ -87,6 +89,7 @@ const i18n = {
     to: '到达站',
     navigate: '导航',
     reset: '重置',
+    feedbackNewLine: '反馈新线路',
     status: '点击站点或下拉选择',
     routeTitle: '路线',
     routeEndpoint: '站',
@@ -109,6 +112,7 @@ const i18n = {
     to: 'To',
     navigate: 'Navigate',
     reset: 'Reset',
+    feedbackNewLine: 'Suggest a Line',
     status: 'Click station or select from dropdown',
     routeTitle: 'Route',
     routeEndpoint: 'stops',
@@ -131,6 +135,7 @@ const i18n = {
     to: '到着駅',
     navigate: 'ルート',
     reset: 'リセット',
+    feedbackNewLine: '新路線を提案',
     status: '駅をクリック、またはドロップダウンで選択',
     routeTitle: 'ルート',
     routeEndpoint: '駅',
@@ -153,6 +158,7 @@ const i18n = {
     to: '도착역',
     navigate: '경로',
     reset: '초기화',
+    feedbackNewLine: '새 노선 제안',
     status: '역을 클릭하거나 드롭다운에서 선택',
     routeTitle: '경로',
     routeEndpoint: '역',
@@ -333,6 +339,7 @@ const selFrom = document.getElementById('sel-from');
 const selTo = document.getElementById('sel-to');
 const btnGo = document.getElementById('btn-go');
 const btnReset = document.getElementById('btn-reset');
+const btnFeedback = document.getElementById('btn-feedback');
 const routePanel = document.getElementById('route-panel');
 const panelBody = document.getElementById('panel-body');
 const panelClose = document.getElementById('panel-close');
@@ -354,6 +361,7 @@ function applyLanguage(lang) {
   selTo.options[0].text = t('to');
   btnGo.textContent = t('navigate');
   btnReset.textContent = t('reset');
+  btnFeedback.textContent = t('feedbackNewLine');
   statusEl.textContent = t('status');
   document.querySelector('#route-panel .panel-header h2').textContent = t('routeTitle');
   langSelect.value = lang;
