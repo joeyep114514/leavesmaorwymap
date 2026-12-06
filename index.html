@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title id="page-title">铁路查询</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:sans-serif;background:#f5f5f5;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+#header{background:#fff;padding:8px 16px;border-bottom:1px solid #ddd;display:flex;align-items:center;gap:12px;flex-shrink:0}
+#header h1{font-size:16px;font-weight:600;white-space:nowrap}
+#controls{display:flex;gap:8px;align-items:center;font-size:13px}
+#controls select{padding:4px 8px;border:1px solid #ccc;border-radius:4px;font-size:13px}
+#controls button{padding:4px 12px;background:#0094d8;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:13px}
+#controls button:disabled{background:#ccc;cursor:default}
+#controls .reset-btn{background:#999}
+
+#status{font-size:12px;color:#666;margin-left:auto;white-space:nowrap}
+#lang-select{padding:4px 8px;border:1px solid #ccc;border-radius:4px;font-size:13px;background:#fff}
+#map-container{flex:1;overflow:hidden;position:relative;background:#f5f5f5}
+#canvas{display:block;width:100%;height:100%}
+#route-panel{position:fixed;top:0;right:0;width:25%;height:100%;background:#fff;box-shadow:-2px 0 12px rgba(0,0,0,.15);z-index:20;transform:translateX(100%);transition:transform .25s ease;display:flex;flex-direction:column;font-size:14px}
+#route-panel.show{transform:translateX(0)}
+#route-panel .panel-header{padding:16px 16px 12px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center}
+#route-panel .panel-header h2{font-size:18px;font-weight:700}
+#route-panel .panel-close{background:none;border:none;font-size:20px;cursor:pointer;color:#666;padding:0 4px}
+#route-panel .panel-body{padding:16px;overflow-y:auto;flex:1}
+#route-panel .route-title{font-size:16px;font-weight:700;margin-bottom:8px}
+#route-panel .route-endpoints{font-size:13px;color:#666;margin-bottom:16px}
+#route-panel .passing-label{font-size:13px;font-weight:600;color:#333;margin-bottom:8px}
+#route-panel .passing-list{list-style:none;padding:0}
+#route-panel .passing-list li{padding:6px 0 6px 16px;border-left:3px solid #ddd;font-size:13px;color:#333;position:relative}
+#route-panel .passing-list li::before{content:'';position:absolute;left:-5px;top:50%;transform:translateY(-50%);width:8px;height:8px;border-radius:50%;background:#999;border:2px solid #fff}
+#route-panel .passing-list li.first{border-left-color:#4CAF50}
+#route-panel .passing-list li.first::before{background:#4CAF50}
+#route-panel .passing-list li.last{border-left-color:#f44336}
+#route-panel .passing-list li.last::before{background:#f44336}
+#route-panel .lines-label{font-size:13px;font-weight:600;color:#333;margin:12px 0 8px}
+#route-panel .lines-list{display:flex;flex-wrap:wrap;gap:6px}
+#route-panel .line-badge{display:inline-flex;align-items:center;justify-content:center;padding:3px 10px;border-radius:4px;font-size:12px;font-weight:600;color:#fff}
+.special-note{background:#fff3cd;border-left:3px solid #ffc107;padding:8px 12px;margin:8px 0;font-size:12px;border-radius:4px;color:#856404}
+.virtual-transfer{border-top:2px dashed #999;margin:4px 0;padding:4px 0;color:#666;font-style:italic;font-size:11px}
+body{overflow:hidden}
+#canvas .stn-hover{cursor:pointer}
+#canvas .stn-hover:hover circle,
+#canvas .stn-hover:hover rect{stroke-width:2;stroke:#ff6600}
+#canvas .stn-selected circle,
+#canvas .stn-selected rect{fill:#ff6600!important;stroke:#cc4400!important;stroke-width:2.5}
+#canvas .stn-visited circle,
+#canvas .stn-visited rect{fill:#4CAF50!important;stroke:#2E7D32!important;stroke-width:2}
+</style>
+</head>
+<body>
+<div id="header">
+  <h1>铁路查询</h1>
+  <div id="controls">
+    <select id="sel-from"><option value="">出发站</option></select>
+    <span>→</span>
+    <select id="sel-to"><option value="">到达站</option></select>
+    <button id="btn-go" disabled>导航</button>
+    <button id="btn-reset" class="reset-btn">重置</button>
+  </div>
+  <div id="status">点击站点或下拉选择</div>
+  <select id="lang-select">
+    <option value="zh">中文</option>
+    <option value="en">English</option>
+    <option value="ja">日本語</option>
+    <option value="ko">한국어</option>
+  </select>
+</div>
+<div id="map-container">
+  <svg xmlns="http://www.w3.org/2000/svg" id="canvas" height="495.8332214355469" width="619.7926940917969" viewBox="360.0000305175781 150.91036987304688 619.7926940917969 495.8332214355469" xmlns:xlink="http://www.w3.org/1999/xlink"><defs><pattern id="opaque" width="5" height="5" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="2.5" height="2.5" fill="black" fill-opacity="50%"></rect><rect x="2.5" y="2.5" width="2.5" height="2.5" fill="black" fill-opacity="50%"></rect></pattern><filter id="invisible" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"></feColorMatrix><feComponentTransfer><feFuncR type="table" tableValues="0.42 0.84"></feFuncR><feFuncG type="table" tableValues="0.45 0.86"></feFuncG><feFuncB type="table" tableValues="0.54 0.92"></feFuncB></feComponentTransfer></filter></defs><g><g data-editor-layer=""><g id="line_EOYxcT0U0t"><g cursor="pointer"><path id="dual-color_pathA_line_EOYxcT0U0t" d="M 666.25 570 L 666.25 413.87" fill="none" stroke="#007b61" stroke-width="2.5" stroke-linecap="round"></path><path id="dual-color_pathB_line_EOYxcT0U0t" d="M 663.75 570 L 663.75 413.87" fill="none" stroke="#fcd600" stroke-width="2.5" stroke-linecap="round"></path></g></g><g id="line_Fx5BP7SerU"><path d="M 667.5 413.87 L 870.51 413.87" fill="none" stroke="#007b61" stroke-width="5" stroke-linecap="round" cursor="pointer"></path></g><g id="line_uwfD3B81Gt"><path d="M 662.5 413.87 L 508.87 413.87" fill="none" stroke="#fcd600" stroke-width="5" stroke-linecap="round" cursor="pointer"></path></g><g id="line_UE-s6OAU80"><path d="M 415 394.22 L 415 295" fill="none" stroke="#fcd600" stroke-width="5" stroke-linecap="butt" stroke-dasharray="5 2.5" cursor="pointer"></path></g><g id="line_WrFQvzRg7q"><path d="M 415 295 L 415 233.75" fill="none" stroke="#fcd600" stroke-width="5" stroke-linecap="round" cursor="pointer"></path></g><g id="line_qdieHMzcca"><path d="M 508.87 413.87 L 415 413.87 L 415 394.22" fill="none" stroke="#fcd600" stroke-width="5" stroke-linecap="round" cursor="pointer"></path></g><g id="stn_BxtZ7ajABI" transform="translate(665, 570)"><g><g transform="rotate(0)"><rect id="stn_core_stn_BxtZ7ajABI" x="-6.5" y="-5" height="10" width="13" ry="5" stroke="#393332" stroke-width="1" fill="white" style="cursor: move;"></rect></g><g id="stn_name_stn_BxtZ7ajABI" transform="translate(0, 18.5)" text-anchor="middle" stroke-width="2.5" style="" paint-order="stroke" stroke="rgb(255, 255, 255)" stroke-linejoin="round"><g><text dy="-1" dx="0" dominant-baseline="auto" font-size="12.67" font-family="SimHei, 'STHeiti T0C', 'PingFang SC', sans-serif" style="font-synthesis: none;">樱花林</text></g><g><text dy="1.5" dx="0" dominant-baseline="hanging" font-size="6.67" font-family="Arial, sans-serif">Sakura</text></g></g></g></g><g id="misc_node_uL1bA6kY7N" transform="translate(664.996876064036,413.86687196667486)"></g><g id="stn_A31c4u40hL" transform="translate(870.51, 413.87)"><g><circle id="stn_core_stn_A31c4u40hL" r="5" stroke="#393332" stroke-width="1" fill="white" style="cursor: move;"></circle><g id="stn_name_stn_A31c4u40hL" transform="translate(13.33, -16.67)" text-anchor="start" stroke-width="2.5" style="" paint-order="stroke" stroke="rgb(255, 255, 255)" stroke-linejoin="round"><g><text dy="-1" dx="0" dominant-baseline="auto" font-size="12.67" font-family="SimHei, 'STHeiti T0C', 'PingFang SC', sans-serif" style="font-synthesis: none;">工业区</text></g><g><text dy="1.5" dx="1.67" dominant-baseline="hanging" font-size="6.67" font-family="Arial, sans-serif">Industrial Zone</text></g></g></g></g><g id="stn_R1q-NXWNXM" transform="translate(508.87, 413.87)"><g><circle id="stn_core_stn_R1q-NXWNXM" r="5" stroke="#393332" stroke-width="1" fill="white" style="cursor: move;"></circle><g id="stn_name_stn_R1q-NXWNXM" transform="translate(13.33, -16.67)" text-anchor="start" stroke-width="2.5" style="" paint-order="stroke" stroke="rgb(255, 255, 255)" stroke-linejoin="round"><g><text dy="-1" dx="0" dominant-baseline="auto" font-size="12.67" font-family="SimHei, 'STHeiti T0C', 'PingFang SC', sans-serif" style="font-synthesis: none;">马铃薯</text></g><g><text dy="1.5" dx="1.67" dominant-baseline="hanging" font-size="6.67" font-family="Arial, sans-serif">NEW-POTATO</text></g></g></g></g><g id="stn_ZVrNKD7ZTV" transform="translate(415, 325)"><g><circle id="stn_core_stn_ZVrNKD7ZTV" r="5" stroke="#393332" stroke-width="1" fill="white" style="cursor: move;"></circle><g id="stn_name_stn_ZVrNKD7ZTV" transform="translate(13.33, -16.67)" text-anchor="start" stroke-width="2.5" style="" paint-order="stroke" stroke="rgb(255, 255, 255)" stroke-linejoin="round"><g><text dy="-1" dx="0" dominant-baseline="auto" font-size="12.67" font-family="SimHei, 'STHeiti T0C', 'PingFang SC', sans-serif" style="font-synthesis: none;">旧站</text></g><g><text dy="1.5" dx="1.67" dominant-baseline="hanging" font-size="6.67" font-family="Arial, sans-serif">Old Sta</text></g></g></g></g><g id="misc_node_kjGHBNn7ZK" transform="translate(415, 394.22)"></g><g id="misc_node_keHlWm-Nd3" transform="translate(415, 295)"></g><g id="stn_x20OoUAcAM" transform="translate(415, 233.75)"><g><circle id="stn_core_stn_x20OoUAcAM" r="5" stroke="#393332" stroke-width="1" fill="white" style="cursor: move;"></circle><g id="stn_name_stn_x20OoUAcAM" transform="translate(13.33, -16.67)" text-anchor="start" stroke-width="2.5" style="" paint-order="stroke" stroke="rgb(255, 255, 255)" stroke-linejoin="round"><g><text dy="-1" dx="0" dominant-baseline="auto" font-size="12.67" font-family="SimHei, 'STHeiti T0C', 'PingFang SC', sans-serif" style="font-synthesis: none;">猫叶Neko</text></g><g><text dy="1.5" dx="1.67" dominant-baseline="hanging" font-size="6.67" font-family="Arial, sans-serif">LeavesMao &amp; Neko</text></g></g></g></g><g id="stn_TVHE8C1F3l" transform="translate(415, 370.88)"><g><circle id="stn_core_stn_TVHE8C1F3l" r="5" stroke="#393332" stroke-width="1" fill="white" style="cursor: move;"></circle><g id="stn_name_stn_TVHE8C1F3l" transform="translate(13.33, -16.67)" text-anchor="start" stroke-width="2.5" style="" paint-order="stroke" stroke="rgb(255, 255, 255)" stroke-linejoin="round"><g><text dy="-1" dx="0" dominant-baseline="auto" font-size="12.67" font-family="SimHei, 'STHeiti T0C', 'PingFang SC', sans-serif" style="font-synthesis: none;">灯塔</text></g><g><text dy="1.5" dx="1.67" dominant-baseline="hanging" font-size="6.67" font-family="Arial, sans-serif">Lighthouse</text></g></g></g></g></g></g></svg>
+
+  <div id="route-panel">
+    <div class="panel-header">
+      <h2>路线</h2>
+      <button class="panel-close" id="panel-close">&times;</button>
+    </div>
+    <div class="panel-body" id="panel-body"></div>
+  </div>
+</div>
+<script>
+const i18n = {
+  zh: {
+    title: '铁路查询',
+    from: '出发站',
+    to: '到达站',
+    navigate: '导航',
+    reset: '重置',
+    status: '点击站点或下拉选择',
+    routeTitle: '路线',
+    routeEndpoint: '站',
+    passingLabel: '经过：',
+    noRoute: '无法找到路线',
+    linesLabel: '经过线路：',
+    virtualTransfer: '虚拟换乘',
+    transfer: '换乘',
+    stationNames: {
+      'stn_BxtZ7ajABI':'樱花林','stn_A31c4u40hL':'工业区','stn_R1q-NXWNXM':'马铃薯',
+      'stn_ZVrNKD7ZTV':'旧站','stn_x20OoUAcAM':'猫叶Neko','stn_TVHE8C1F3l':'灯塔'
+    },
+    lineNames: {
+      '黄线':'黄线','绿线':'绿线','虚拟换乘':'虚拟换乘'
+    }
+  },
+  en: {
+    title: 'Railway Query',
+    from: 'From',
+    to: 'To',
+    navigate: 'Navigate',
+    reset: 'Reset',
+    status: 'Click station or select from dropdown',
+    routeTitle: 'Route',
+    routeEndpoint: 'stops',
+    passingLabel: 'Via:',
+    noRoute: 'No route found',
+    linesLabel: 'Lines:',
+    virtualTransfer: 'Virtual Transfer',
+    transfer: 'Transfer',
+    stationNames: {
+      'stn_BxtZ7ajABI':'Sakura','stn_A31c4u40hL':'Industrial Zone','stn_R1q-NXWNXM':'NEW-POTATO',
+      'stn_ZVrNKD7ZTV':'Old Sta','stn_x20OoUAcAM':'LeavesMao & Neko','stn_TVHE8C1F3l':'Lighthouse'
+    },
+    lineNames: {
+      '黄线':'Yellow Line','绿线':'Green Line','虚拟换乘':'Virtual Transfer'
+    }
+  },
+  ja: {
+    title: '鉄道検索',
+    from: '出発駅',
+    to: '到着駅',
+    navigate: 'ルート',
+    reset: 'リセット',
+    status: '駅をクリック、またはドロップダウンで選択',
+    routeTitle: 'ルート',
+    routeEndpoint: '駅',
+    passingLabel: '経由:',
+    noRoute: 'ルートが見つかりません',
+    linesLabel: '経路:',
+    virtualTransfer: '仮想乗換',
+    transfer: '乗換',
+    stationNames: {
+      'stn_BxtZ7ajABI':'桜の林','stn_A31c4u40hL':'工業区','stn_R1q-NXWNXM':'ジャガイモ',
+      'stn_ZVrNKD7ZTV':'旧駅','stn_x20OoUAcAM':'猫葉Neko','stn_TVHE8C1F3l':'灯台'
+    },
+    lineNames: {
+      '黄线':'イエローライン','绿线':'グリーンライン','虚拟换乘':'仮想乗換'
+    }
+  },
+  ko: {
+    title: '철도 검색',
+    from: '출발역',
+    to: '도착역',
+    navigate: '경로',
+    reset: '초기화',
+    status: '역을 클릭하거나 드롭다운에서 선택',
+    routeTitle: '경로',
+    routeEndpoint: '역',
+    passingLabel: '경유:',
+    noRoute: '경로를 찾을 수 없습니다',
+    linesLabel: '노선:',
+    virtualTransfer: '가상 환승',
+    transfer: '환승',
+    stationNames: {
+      'stn_BxtZ7ajABI':'벚꽃 숲','stn_A31c4u40hL':'공업 지구','stn_R1q-NXWNXM':'감자',
+      'stn_ZVrNKD7ZTV':'옛 역','stn_x20OoUAcAM':'猫叶Neko','stn_TVHE8C1F3l':'등대'
+    },
+    lineNames: {
+      '黄线':'노란선','绿线':'초록선','虚拟换乘':'가상 환승'
+    }
+  }
+};
+
+function stationName(id) {
+  const s = stations.find(x => x.id === id);
+  const map = i18n[currentLang]?.stationNames || {};
+  return map[id] || (s ? s.name : '?');
+}
+
+function lineName(line) {
+  const map = i18n[currentLang]?.lineNames || {};
+  return map[line] || line;
+}
+
+const stations = [
+  {id:'stn_BxtZ7ajABI',name:'樱花林',nameEn:'Sakura'},
+  {id:'stn_A31c4u40hL',name:'工业区',nameEn:'Industrial Zone'},
+  {id:'stn_R1q-NXWNXM',name:'马铃薯',nameEn:'NEW-POTATO'},
+  {id:'stn_TVHE8C1F3l',name:'灯塔',nameEn:'Lighthouse'},
+  {id:'stn_ZVrNKD7ZTV',name:'旧站',nameEn:'Old Sta'},
+  {id:'stn_x20OoUAcAM',name:'猫叶Neko',nameEn:'LeavesMao & Neko'}
+];
+
+const edges = [
+  {from:'stn_BxtZ7ajABI',to:'stn_R1q-NXWNXM',color:'#fcd600',line:'黄线'},
+  {from:'stn_R1q-NXWNXM',to:'stn_TVHE8C1F3l',color:'#fcd600',line:'黄线'},
+  {from:'stn_TVHE8C1F3l',to:'stn_ZVrNKD7ZTV',color:'#fcd600',line:'黄线'},
+  {from:'stn_ZVrNKD7ZTV',to:'stn_x20OoUAcAM',color:'#fcd600',line:'黄线'},
+  {from:'stn_BxtZ7ajABI',to:'stn_A31c4u40hL',color:'#007b61',line:'绿线'}
+];
+
+
+const virtualTransfers = [];
+
+// 线路成本：数值越低越优先；未列出线路默认 1.0
+const LINE_COST = {};
+const TRANSFER_COST = 1.5; // 每次换乘的成本
+// 虚拟换乘区：互相连通的站点视为一个"步行区"，进入时统一收费一次，区内移动免费
+const ZONE_COST = 1.5;
+
+const LINE_COLOR = {};
+edges.forEach(e => { LINE_COLOR[e.line] = e.color; });
+
+// 并查集：把所有虚拟换乘连通的站点归入同一个步行区
+const zoneParent = {};
+stations.forEach(s => { zoneParent[s.id] = s.id; });
+function zoneFind(x) {
+  while (zoneParent[x] !== x) { zoneParent[x] = zoneParent[zoneParent[x]]; x = zoneParent[x]; }
+  return x;
+}
+virtualTransfers.forEach(([a, b]) => {
+  const ra = zoneFind(a), rb = zoneFind(b);
+  if (ra !== rb) zoneParent[ra] = rb;
+});
+const zoneOf = {};
+stations.forEach(s => { zoneOf[s.id] = zoneFind(s.id); });
+
+const adj = {};
+stations.forEach(s => { adj[s.id] = []; });
+edges.forEach(e => {
+  if (!adj[e.from]) adj[e.from] = [];
+  if (!adj[e.to]) adj[e.to] = [];
+  const edge = { to: e.to, line: e.line, service: e.service, skip: e.skip };
+  adj[e.from].push(edge);
+  // dir:'oneWay' 的边只能沿 from→to 方向通行
+  if (e.dir !== 'oneWay') adj[e.to].push({ to: e.from, line: e.line, service: e.service, skip: e.skip });
+});
+
+function edgeCost(line) { return LINE_COST[line] ?? 1.0; }
+
+class MinHeap {
+  constructor() { this.h = []; }
+  get size() { return this.h.length; }
+  push(n) {
+    const h = this.h;
+    h.push(n);
+    let i = h.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (h[p][0] <= h[i][0]) break;
+      [h[p], h[i]] = [h[i], h[p]];
+      i = p;
+    }
+  }
+  pop() {
+    const h = this.h;
+    const top = h[0];
+    const last = h.pop();
+    if (h.length > 0) {
+      h[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1, r = l + 1;
+        let m = i;
+        if (l < h.length && h[l][0] < h[m][0]) m = l;
+        if (r < h.length && h[r][0] < h[m][0]) m = r;
+        if (m === i) break;
+        [h[m], h[i]] = [h[i], h[m]];
+        i = m;
+      }
+    }
+    return top;
+  }
+}
+
+// 加权 Dijkstra：线路权重 + 换乘惩罚 + 步行区成本，兼顾"快线优先"与"少换乘"
+// 返回 { path, segLines }：path 为站点序列，segLines[i] 为 path[i]→path[i+1] 实际走的线路
+function findRoute(start, end) {
+  if (start === end) return { path: [start], segLines: [] };
+  const key = (id, inZone) => id + '#' + (inZone ? 1 : 0);
+  const best = new Map();
+  best.set(key(start, 0), { cost: 0, line: '', inZone: false, prevKey: null, segLine: '' });
+  const pq = new MinHeap();
+  pq.push([0, key(start, 0)]);
+  while (pq.size) {
+    const [cost, nodeKey] = pq.pop();
+    const rec = best.get(nodeKey);
+    if (cost > rec.cost) continue;
+    const node = nodeKey.slice(0, nodeKey.indexOf('#'));
+    if (node === end) break;
+    for (const e of (adj[node] || [])) {
+      let nc, nextZone, nextLine, nextService;
+      if (e.line === '虚拟换乘') {
+        // 步行区：首次进入收费一次，之后区内移动免费
+        nextZone = true;
+        nextLine = '虚拟换乘';
+        nc = rec.cost + (rec.inZone ? 0 : ZONE_COST);
+      } else {
+        nextZone = false;
+        nextLine = e.line;
+        nextService = e.service;
+        // 换乘惩罚：步行区上车 / 换线路 / 换行车方向
+        const dirChange = e.service && rec.service && e.service !== rec.service;
+        const penalty = (rec.inZone || (rec.line && (e.line !== rec.line || dirChange))) ? TRANSFER_COST : 0;
+        nc = rec.cost + edgeCost(e.line) + penalty;
+      }
+      const nk = key(e.to, nextZone);
+      const cur = best.get(nk);
+      if (!cur || nc < cur.cost) {
+        best.set(nk, { cost: nc, line: nextLine, inZone: nextZone, service: nextService, prevKey: nodeKey, segLine: e.line });
+        pq.push([nc, nk]);
+      }
+    }
+  }
+  const endKeys = [key(end, 0), key(end, 1)].filter(k => best.has(k));
+  if (!endKeys.length) return null;
+  const lastKey = endKeys.reduce((a, k) => (best.get(k).cost <= best.get(a).cost ? k : a));
+  const path = [], segs = [];
+  let curKey = lastKey;
+  while (curKey !== null) {
+    const rec = best.get(curKey);
+    path.push(curKey.slice(0, curKey.indexOf('#')));
+    if (rec.segLine) segs.push({ line: rec.segLine, service: rec.service, virtual: rec.segLine === '虚拟换乘' });
+    curKey = rec.prevKey;
+  }
+  path.reverse();
+  segs.reverse();
+  return { path, segLines: segs };
+}
+
+const svg = document.getElementById('canvas');
+const selFrom = document.getElementById('sel-from');
+const selTo = document.getElementById('sel-to');
+const btnGo = document.getElementById('btn-go');
+const btnReset = document.getElementById('btn-reset');
+const routePanel = document.getElementById('route-panel');
+const panelBody = document.getElementById('panel-body');
+const panelClose = document.getElementById('panel-close');
+const statusEl = document.getElementById('status');
+const langSelect = document.getElementById('lang-select');
+const pageTitle = document.getElementById('page-title');
+
+let currentLang = 'zh';
+
+function t(key) {
+  return i18n[currentLang]?.[key] || i18n.zh[key];
+}
+
+function applyLanguage(lang) {
+  currentLang = lang;
+  pageTitle.textContent = t('title');
+  document.querySelector('#header h1').textContent = t('title');
+  selFrom.options[0].text = t('from');
+  selTo.options[0].text = t('to');
+  btnGo.textContent = t('navigate');
+  btnReset.textContent = t('reset');
+  statusEl.textContent = t('status');
+  document.querySelector('#route-panel .panel-header h2').textContent = t('routeTitle');
+  langSelect.value = lang;
+  populateSelects();
+  updateSvgLabels();
+}
+
+function populateSelects() {
+  const fromVal = selFrom.value;
+  const toVal = selTo.value;
+  while (selFrom.options.length > 1) selFrom.remove(1);
+  while (selTo.options.length > 1) selTo.remove(1);
+  const sorted = [...stations].sort((a, b) => stationName(a.id).localeCompare(stationName(b.id)));
+  sorted.forEach(s => {
+    selFrom.add(new Option(stationName(s.id), s.id));
+    selTo.add(new Option(stationName(s.id), s.id));
+  });
+  selFrom.value = fromVal;
+  selTo.value = toVal;
+}
+
+function updateSvgLabels() {
+  stations.forEach(s => {
+    const g = document.getElementById('stn_name_' + s.id);
+    if (!g) return;
+    const texts = g.querySelectorAll('text');
+    if (texts.length > 0) texts[0].textContent = stationName(s.id);
+    if (texts.length > 1) {
+      // 多行副标签：有 subs 的站点按当前语言逐行填充（如地狱门站的"主世界/刷沙机"）；
+      // 普通站点第二行显示英文名，英文模式下留空。
+      const subs = s.subs ? (s.subs[currentLang] || s.subs.zh) : (currentLang === 'en' ? [] : [s.nameEn].filter(Boolean));
+      for (let i = 1; i < texts.length; i++) texts[i].textContent = subs[i - 1] ?? '';
+    }
+  });
+}
+
+langSelect.addEventListener('change', (e) => {
+  applyLanguage(e.target.value);
+});
+
+let selected = [];
+
+document.querySelectorAll('[id^="stn_"]').forEach(g => {
+  if (g.id.includes('core') || g.id.includes('name')) return;
+  if (!g.id.match(/^stn_[A-Za-z0-9_-]+$/)) return;
+  g.classList.add('stn-hover');
+  g.style.cursor = 'pointer';
+  g.addEventListener('click', (e) => { e.stopPropagation(); onStationClick(g.id); });
+});
+
+function onStationClick(id) {
+  const s = stations.find(x => x.id === id);
+  if (!s) return;
+  clearRoute();
+
+  if (selected.length === 0) {
+    selected = [id];
+    selFrom.value = id;
+    selTo.value = '';
+    document.getElementById(id)?.classList.add('stn-selected');
+    statusEl.textContent = `${stationName(id)} ${t('from')} → ${t('to')}`;
+    btnGo.disabled = true;
+  } else if (selected.length === 1) {
+    if (id === selected[0]) return;
+    selected.push(id);
+    selTo.value = id;
+    document.getElementById(id)?.classList.add('stn-selected');
+    statusEl.textContent = `${stationName(selected[0])} → ${stationName(id)}`;
+    btnGo.disabled = false;
+    const route = findRoute(selected[0], selected[1]);
+    showRoute(route);
+  }
+}
+
+function showRoute(result) {
+  clearRoute();
+  if (!result) { panelBody.innerHTML = `<div style="color:#999;text-align:center;padding:20px">${t('noRoute')}</div>`; routePanel.classList.add('show'); return; }
+  const { path, segLines } = result;
+  path.forEach(pid => {
+    const el = document.getElementById(pid);
+    if (el) el.classList.add('stn-visited');
+  });
+  const names = path.map(pid => stationName(pid));
+  const fromName = names[0];
+  const toName = names[names.length - 1];
+
+  const usedLines = new Map();
+  segLines.forEach(seg => usedLines.set(seg.line, LINE_COLOR[seg.line]));
+
+  let html = `<div class="route-title">${t('routeTitle')} ${path.length - 1}${t('routeEndpoint')}</div>`;
+  html += `<div class="route-endpoints">${fromName} > ${toName}</div>`;
+  if (usedLines.size > 0) {
+    html += `<div class="lines-label">${t('linesLabel')}</div>`;
+    html += `<div class="lines-list">`;
+    for (const [line, color] of usedLines) {
+      html += `<span class="line-badge" style="background:${color}">${lineName(line)}</span>`;
+    }
+    html += `</div>`;
+  }
+  if (names.length > 2) {
+    html += `<div class="passing-label">${t('passingLabel')}</div>`;
+    html += `<ul class="passing-list">`;
+    names.forEach((name, idx) => {
+      const cls = idx === 0 ? 'first' : (idx === names.length - 1 ? 'last' : '');
+      html += `<li class="${cls}">${name}</li>`;
+      if (idx < segLines.length - 1) {
+        const s1 = segLines[idx], s2 = segLines[idx + 1];
+        const dirChange = s1.service && s2.service && s1.service !== s2.service;
+        if (s1.virtual) {
+          html += `<li class="virtual-transfer">↔ ${t('virtualTransfer')}</li>`;
+        } else if (s1.line !== s2.line || dirChange) {
+          html += `<li class="virtual-transfer">↔ ${t('transfer')}</li>`;
+        }
+      }
+    });
+    html += `</ul>`;
+  }
+  panelBody.innerHTML = html;
+  routePanel.classList.add('show');
+}
+
+function clearRoute() {
+  document.querySelectorAll('.stn-visited').forEach(el => el.classList.remove('stn-visited'));
+  document.querySelectorAll('.stn-selected').forEach(el => el.classList.remove('stn-selected'));
+  routePanel.classList.remove('show');
+}
+
+function resetAll() {
+  selected = [];
+  selFrom.value = '';
+  selTo.value = '';
+  clearRoute();
+  btnGo.disabled = true;
+  statusEl.textContent = t('status');
+}
+
+selFrom.addEventListener('change', () => {
+  if (selFrom.value) {
+    clearRoute();
+    selected = [selFrom.value];
+    document.getElementById(selFrom.value)?.classList.add('stn-selected');
+    if (selTo.value && selTo.value !== selFrom.value) {
+      selected.push(selTo.value);
+      document.getElementById(selTo.value)?.classList.add('stn-selected');
+      btnGo.disabled = false;
+      const from = stations.find(s => s.id === selFrom.value);
+      const to = stations.find(s => s.id === selTo.value);
+      statusEl.textContent = `${from.name} → ${to.name}`;
+    } else {
+      btnGo.disabled = true;
+      statusEl.textContent = `${t('from')}: ${stations.find(s => s.id === selFrom.value)?.name}`;
+    }
+  }
+});
+
+selTo.addEventListener('change', () => {
+  if (selTo.value) {
+    clearRoute();
+    if (selected.length < 1) selected.push(selFrom.value || '');
+    if (selected.length === 1) selected.push(selTo.value);
+    else selected[1] = selTo.value;
+    document.getElementById(selTo.value)?.classList.add('stn-selected');
+    if (selFrom.value) document.getElementById(selFrom.value)?.classList.add('stn-selected');
+    if (selFrom.value && selTo.value && selFrom.value !== selTo.value) {
+      btnGo.disabled = false;
+      const from = stations.find(s => s.id === selFrom.value);
+      const to = stations.find(s => s.id === selTo.value);
+      statusEl.textContent = `${from.name} → ${to.name}`;
+    } else {
+      btnGo.disabled = true;
+    }
+  }
+});
+
+btnGo.addEventListener('click', () => {
+  if (selected.length !== 2 || !selected[0] || !selected[1]) return;
+  const route = findRoute(selected[0], selected[1]);
+  showRoute(route);
+});
+
+btnReset.addEventListener('click', resetAll);
+panelClose.addEventListener('click', resetAll);
+
+const [x, y, w, h] = svg.getAttribute('viewBox').trim().split(/\s+/).map(Number);
+const origVB = { x, y, w, h };
+let vb = { ...origVB };
+let isPanning = false;
+let panStart = { x: 0, y: 0 };
+
+function updateViewBox() {
+  svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+}
+
+function getScale() {
+  const rect = svg.getBoundingClientRect();
+  return Math.min(rect.width / vb.w, rect.height / vb.h);
+}
+
+function screenToViewBox(clientX, clientY) {
+  const rect = svg.getBoundingClientRect();
+  const scale = Math.min(rect.width / vb.w, rect.height / vb.h);
+  const offsetX = (rect.width - vb.w * scale) / 2;
+  const offsetY = (rect.height - vb.h * scale) / 2;
+  return {
+    x: vb.x + (clientX - rect.left - offsetX) / scale,
+    y: vb.y + (clientY - rect.top - offsetY) / scale
+  };
+}
+
+function zoomAt(factor, cx, cy) {
+  const newW = vb.w / factor;
+  const newH = vb.h / factor;
+  vb.x += (vb.w - newW) * ((cx - vb.x) / vb.w);
+  vb.y += (vb.h - newH) * ((cy - vb.y) / vb.h);
+  vb.w = newW;
+  vb.h = newH;
+  updateViewBox();
+}
+
+svg.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const p = screenToViewBox(e.clientX, e.clientY);
+  const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+  zoomAt(factor, p.x, p.y);
+});
+
+svg.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  isPanning = true;
+  panStart = { x: e.clientX, y: e.clientY };
+  svg.style.cursor = 'grabbing';
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (!isPanning) return;
+  const scale = getScale();
+  const dx = (e.clientX - panStart.x) / scale;
+  const dy = (e.clientY - panStart.y) / scale;
+  vb.x -= dx;
+  vb.y -= dy;
+  panStart = { x: e.clientX, y: e.clientY };
+  updateViewBox();
+});
+
+window.addEventListener('mouseup', () => {
+  isPanning = false;
+  svg.style.cursor = '';
+});
+
+function detectLang() {
+  const lang = (navigator.language || navigator.userLanguage || 'en').toLowerCase();
+  if (lang.startsWith('zh')) return 'zh';
+  if (lang.startsWith('ja')) return 'ja';
+  if (lang.startsWith('ko')) return 'ko';
+  return 'en';
+}
+
+applyLanguage(detectLang());
+</script>
+</body>
+</html>
