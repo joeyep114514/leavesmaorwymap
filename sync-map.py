@@ -59,6 +59,7 @@ def read_svg(path: Path) -> tuple[str, set[str]]:
     svg = re.sub(r"^\s*<\?xml[^?]*\?>", "", svg, count=1, flags=re.IGNORECASE)
     svg = re.sub(r"^\s*<!DOCTYPE[^>]*>", "", svg, count=1, flags=re.IGNORECASE)
     svg = strip_embedded_fonts(svg)
+    svg = "\n".join(line.rstrip() for line in svg.splitlines()).strip()
 
     root_match = SVG_ROOT_RE.search(svg)
     if not root_match:
